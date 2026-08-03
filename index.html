@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KOICA-PMC FM 카톡 요약 및 할 일 추출기</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons CDN -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        koica: {
+                            blue: '#004B87',
+                            light: '#0066B3',
+                            dark: '#003366',
+                            accent: '#00A3E0',
+                            bg: '#F4F7FA'
+                        },
+                        dict: {
+                            red: '#D92D20',
+                            amber: '#DC6803',
+                            green: '#079455'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Noto Sans KR', 'Inter', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Noto Sans KR', 'Inter', sans-serif; background-color: #F4F7FA; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        @keyframes pulse-light {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.6; }
+        }
+        .loading-pulse { animation: pulse-light 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-koica-blue text-white shadow-md border-b border-koica-dark sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap justify-between items-center gap-3">
+            <div class="flex items-center space-x-3">
+                <div class="bg-white/10 p-2 rounded-lg border border-white/20">
+                    <i class="fa-solid fa-[#ffffff] fa-shield-halved text-2xl text-koica-accent"></i>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span class="text-xs font-semibold bg-blue-500/30 text-blue-100 px-2 py-0.5 rounded border border-blue-400/30">NCERT-PH PMC</span>
+                        <span class="text-xs text-slate-300">필리핀 국가사이버안전센터 구축사업</span>
+                    </div>
+                    <h1 class="text-lg font-bold tracking-tight">KOICA-PMC FM 카톡 요약 및 할 일 추출기</h1>
+                </div>
+            </div>
+            
+            <!-- Header Utility Actions -->
+            <div class="flex items-center space-x-2">
+                <button onclick="openSettingsModal()" class="text-xs bg-white/10 hover:bg-white/20 text-white px-3 py-2 rounded-lg border border-white/20 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-gear"></i>
+                    <span>API 설정</span>
+                </button>
+                <button onclick="loadSampleData(1)" class="text-xs bg-koica-accent hover:bg-sky-400 text-slate-900 font-semibold px-3 py-2 rounded-lg transition flex items-center gap-1.5 shadow-sm">
+                    <i class="fa-solid fa-vial"></i>
+                    <span>샘플 대화 로드</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Container -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- Executive Summary Banner / Quick Guide -->
+        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-5">
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-4 divide-y md:divide-y-0 md:divide-x divide-slate-100">
+                <div class="flex items-center space-x-3">
+                    <div class="p-3 bg-blue-50 text-koica-blue rounded-lg">
+                        <i class="fa-solid fa-comments text-xl"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-500 font-medium">분석된 대화 수</div>
+                        <div class="text-xl font-bold text-slate-800" id="statParsedMsgs">0 개</div>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-3 md:pl-4 pt-3 md:pt-0">
+                    <div class="p-3 bg-amber-50 text-amber-600 rounded-lg">
+                        <i class="fa-solid fa-list-check text-xl"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-500 font-medium">도출된 Action Items</div>
+                        <div class="text-xl font-bold text-slate-800" id="statActionCount">0 건</div>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-3 md:pl-4 pt-3 md:pt-0">
+                    <div class="p-3 bg-red-50 text-red-600 rounded-lg">
+                        <i class="fa-solid fa-triangle-exclamation text-xl"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-500 font-medium">마감 임박 / 지연 업무</div>
+                        <div class="text-xl font-bold text-red-600" id="statUrgentCount">0 건</div>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-3 md:pl-4 pt-3 md:pt-0">
+                    <div class="p-3 bg-emerald-50 text-emerald-600 rounded-lg">
+                        <i class="fa-solid fa-users text-xl"></i>
+                    </div>
+                    <div>
+                        <div class="text-xs text-slate-500 font-medium">관련 주요 기관</div>
+                        <div class="text-sm font-semibold text-slate-700" id="statStakeholders">KOICA, PMC, DICT</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- KakaoTalk Input Grid Area -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Left Input Column (5 cols) -->
+            <div class="lg:col-span-5 space-y-4">
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col h-full">
+                    <div class="flex justify-between items-center mb-3">
+                        <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-paste text-koica-blue"></i>
+                            <span>카카오톡 대화 입력</span>
+                        </h2>
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="clearInput()" class="text-xs text-slate-500 hover:text-slate-800 px-2 py-1 rounded hover:bg-slate-100">
+                                <i class="fa-solid fa-rotate-left"></i> 초기화
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Preset Selector Tabs -->
+                    <div class="mb-3 flex flex-wrap gap-1 bg-slate-100 p-1 rounded-lg text-xs font-medium text-slate-600">
+                        <button onclick="loadSampleData(1)" class="flex-1 py-1.5 px-2 rounded hover:bg-white transition text-center focus:bg-white focus:text-koica-blue focus:font-bold shadow-xs">
+                            <i class="fa-solid fa-handshake border-r pr-1 border-slate-300"></i> 회의/요청
+                        </button>
+                        <button onclick="loadSampleData(2)" class="flex-1 py-1.5 px-2 rounded hover:bg-white transition text-center focus:bg-white focus:text-koica-blue focus:font-bold shadow-xs">
+                            <i class="fa-solid fa-truck-ramp-box border-r pr-1 border-slate-300"></i> 장비/통관
+                        </button>
+                        <button onclick="loadSampleData(3)" class="flex-1 py-1.5 px-2 rounded hover:bg-white transition text-center focus:bg-white focus:text-koica-blue focus:font-bold shadow-xs">
+                            <i class="fa-solid fa-file-contract border-r pr-1 border-slate-300"></i> 보고서검토
+                        </button>
+                    </div>
+
+                    <div class="relative flex-grow">
+                        <textarea id="chatInput" rows="14" 
+                            class="w-full h-full p-3.5 text-xs text-slate-700 bg-slate-50 border border-slate-300 rounded-lg focus:ring-2 focus:ring-koica-blue focus:border-koica-blue font-mono resize-none leading-relaxed custom-scrollbar placeholder-slate-400"
+                            placeholder="카카오톡 대화방의 전체 텍스트를 복사하여 이곳에 붙여넣으세요.&#10;&#10;예시:&#10;[FM 김철수] [오후 2:15] DICT 담당자 회의 결과 전달드립니다.&#10;[PMC 이수진] [오후 2:18] KOICA 필리핀 사무소에 10/25까지 주간 보고서 영문본 제출해야 합니다.&#10;[KOICA 이소장] [오후 2:20] DICT 보안 검토 승인 서류 수신 여부 확인 부탁드립니다."></textarea>
+                    </div>
+
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+                        <div class="text-[11px] text-slate-500 flex items-center gap-1">
+                            <i class="fa-solid fa-shield text-slate-400"></i>
+                            <span>클라이언트 단 독자 처리 (서버 저장 없음)</span>
+                        </div>
+                        <button id="analyzeBtn" onclick="processChatText()" class="w-full sm:w-auto px-6 py-2.5 bg-koica-blue hover:bg-koica-light text-white font-bold text-sm rounded-lg shadow transition flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+                            <span>요약 및 할 일 추출하기</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Output Column (7 cols) -->
+            <div class="lg:col-span-7 space-y-4">
+                
+                <!-- Output Card -->
+                <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-5 flex flex-col min-h-[500px]">
+                    
+                    <!-- Output Tabs & Actions Header -->
+                    <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-200 pb-3 mb-4">
+                        <div class="flex space-x-1 bg-slate-100 p-1 rounded-lg">
+                            <button id="tabBtnAction" onclick="switchTab('action')" class="px-3 py-1.5 text-xs font-bold rounded-md bg-white text-koica-blue shadow-xs transition">
+                                <i class="fa-solid fa-list-check mr-1"></i> Action Items (<span id="actionBadgeCount">0</span>)
+                            </button>
+                            <button id="tabBtnSummary" onclick="switchTab('summary')" class="px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition">
+                                <i class="fa-solid fa-file-lines mr-1"></i> Key Summary
+                            </button>
+                            <button id="tabBtnRaw" onclick="switchTab('raw')" class="px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition">
+                                <i class="fa-solid fa-code mr-1"></i> 구조화된 JSON
+                            </button>
+                        </div>
+
+                        <!-- Export Options Dropdown/Buttons -->
+                        <div class="flex items-center gap-1.5">
+                            <button onclick="copyFormattedReport()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg transition flex items-center gap-1" title="KOICA 주간보고 양식용 복사">
+                                <i class="fa-regular fa-copy"></i>
+                                <span class="hidden sm:inline">보고서 복사</span>
+                            </button>
+                            <button onclick="exportToCSV()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-medium rounded-lg transition flex items-center gap-1" title="CSV 엑셀 파일 내보내기">
+                                <i class="fa-solid fa-file-csv text-emerald-600"></i>
+                                <span class="hidden sm:inline">CSV</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- TAB 1: SECTION A - Action Items (Table) -->
+                    <div id="viewAction" class="space-y-4">
+                        
+                        <!-- Filter Bar -->
+                        <div class="flex flex-wrap justify-between items-center text-xs gap-2 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                            <div class="flex items-center space-x-2">
+                                <span class="font-semibold text-slate-600">수신/담당자 필터:</span>
+                                <select id="ownerFilter" onchange="filterActionItems()" class="bg-white border border-slate-300 rounded px-2 py-1 text-xs focus:ring-koica-blue">
+                                    <option value="ALL">전체 (All)</option>
+                                    <option value="KOICA">KOICA (사무소/본부)</option>
+                                    <option value="PMC">PMC (한국 컨소시엄)</option>
+                                    <option value="DICT">DICT (필리핀 주관부처)</option>
+                                    <option value="시공사/업체">시공사/현지업체</option>
+                                </select>
+                            </div>
+                            <div class="flex items-center space-x-2">
+                                <button onclick="addNewTaskModal()" class="text-koica-blue font-semibold hover:underline flex items-center gap-1">
+                                    <i class="fa-solid fa-plus-circle"></i> 수동 추가
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Action Items Table Container -->
+                        <div class="overflow-x-auto border border-slate-200 rounded-lg">
+                            <table class="w-full text-left border-collapse text-xs">
+                                <thead>
+                                    <tr class="bg-slate-100 text-slate-700 font-semibold border-b border-slate-200">
+                                        <th class="p-3 w-24">담당 (Owner)</th>
+                                        <th class="p-3">업무 내용 (Task Detail)</th>
+                                        <th class="p-3 w-28">마감기한 (Due)</th>
+                                        <th class="p-3 w-24">상태 (Status)</th>
+                                        <th class="p-3 w-16 text-center">관리</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="actionTableBody" class="divide-y divide-slate-200 bg-white">
+                                    <!-- Empty Placeholder State -->
+                                    <tr>
+                                        <td colspan="5" class="py-12 text-center text-slate-400">
+                                            <i class="fa-solid fa-inbox text-4xl mb-2 text-slate-300 block"></i>
+                                            좌측에 카카오톡 대화를 입력한 후 <b>'요약 및 할 일 추출하기'</b>를 클릭하세요.
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- TAB 2: SECTION B - Key Summary -->
+                    <div id="viewSummary" class="hidden space-y-4">
+                        
+                        <div id="summaryContent" class="space-y-4">
+                            <!-- Empty Placeholder -->
+                            <div class="py-12 text-center text-slate-400 border border-dashed border-slate-200 rounded-lg">
+                                <i class="fa-solid fa-file-pen text-4xl mb-2 text-slate-300 block"></i>
+                                추출된 핵심 요약 내용이 여기에 회의록 형태로 정리됩니다.
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- TAB 3: Raw JSON View -->
+                    <div id="viewRaw" class="hidden flex-grow flex flex-col">
+                        <div class="flex justify-between items-center mb-2">
+                            <span class="text-xs font-mono text-slate-500">Structured Extracted Data (JSON)</span>
+                            <button onclick="copyRawJson()" class="text-xs bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded font-mono">Copy JSON</button>
+                        </div>
+                        <pre id="jsonOutput" class="bg-slate-900 text-emerald-400 p-4 rounded-lg font-mono text-xs overflow-auto max-h-[400px] flex-grow leading-relaxed">{}</pre>
+                    </div>
+
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- Settings Modal (Gemini API Integration Readiness) -->
+    <div id="settingsModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4 border border-slate-200">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-800 text-base flex items-center gap-2">
+                    <i class="fa-solid fa-sliders text-koica-blue"></i> API 및 연동 설정
+                </h3>
+                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">분석 모드 선택</label>
+                    <select id="analysisMode" class="w-full border border-slate-300 rounded-lg p-2 bg-white font-medium focus:ring-koica-blue">
+                        <option value="SIMULATION">규칙 기반 현지 시뮬레이터 (기본 / 키워드 추출)</option>
+                        <option value="GEMINI">Google Gemini LLM API (실제 AI 파싱)</option>
+                    </select>
+                </div>
+
+                <div id="geminiKeyGroup" class="space-y-1">
+                    <label class="block font-semibold text-slate-700">Google Gemini API Key</label>
+                    <input type="password" id="geminiApiKey" placeholder="AIzaSy..." class="w-full border border-slate-300 rounded-lg p-2 font-mono text-xs">
+                    <p class="text-[11px] text-slate-500">API 키가 입력되면 Gemini 1.5 Flash 모델로 카카오톡 비구조 대화를 정확히 정밀 분석합니다. 키는 브라우저 LocalStorage에만 보관됩니다.</p>
+                </div>
+
+                <div class="p-3 bg-blue-50 text-slate-700 rounded-lg space-y-1 border border-blue-100">
+                    <div class="font-bold text-koica-blue"><i class="fa-solid fa-code border-r pr-1 border-blue-200"></i> 연동 코드 가이드</div>
+                    <p class="text-[11px] leading-relaxed">
+                        이 앱은 JS 코드 내 <code>parseWithGeminiAPI()</code> 함수 위치에 AI API 호출부를 포함하고 있습니다. FM 실무 환경에 맞게 커스텀 프로프트 조율이 가능합니다.
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-2 border-t border-slate-100">
+                <button onclick="closeSettingsModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs">닫기</button>
+                <button onclick="saveSettings()" class="px-4 py-2 bg-koica-blue hover:bg-koica-light text-white font-semibold rounded-lg text-xs">저장하기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Manual Add Task Modal -->
+    <div id="addTaskModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs hidden items-center justify-center z-50 p-4">
+        <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 space-y-4 border border-slate-200">
+            <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+                <h3 class="font-bold text-slate-800 text-base">Action Item 수동 추가</h3>
+                <button onclick="closeAddTaskModal()" class="text-slate-400 hover:text-slate-600">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+            
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">담당 주체 (Owner)</label>
+                    <select id="newTaskOwner" class="w-full border border-slate-300 rounded-lg p-2 bg-white">
+                        <option value="KOICA">KOICA</option>
+                        <option value="PMC" selected>PMC</option>
+                        <option value="DICT">DICT</option>
+                        <option value="시공사/업체">시공사/현지업체</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">업무 내용 (Task Detail)</label>
+                    <textarea id="newTaskDetail" rows="3" class="w-full border border-slate-300 rounded-lg p-2" placeholder="할 일 상세 내용을 입력하세요."></textarea>
+                </div>
+
+                <div>
+                    <label class="block font-semibold text-slate-700 mb-1">마감 기한 (Due Date)</label>
+                    <input type="date" id="newTaskDue" class="w-full border border-slate-300 rounded-lg p-2">
+                </div>
+            </div>
+
+            <div class="flex justify-end space-x-2 pt-2 border-t border-slate-100">
+                <button onclick="closeAddTaskModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs">취소</button>
+                <button onclick="saveNewManualTask()" class="px-4 py-2 bg-koica-blue hover:bg-koica-light text-white font-semibold rounded-lg text-xs">추가하기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col space-y-2 pointer-events-none"></div>
+
+    <script>
+        /**
+         * KOICA-PMC KakaoTalk Parser & Task Extractor - Core Logic
+         * Designed for Field Manager (FM) KOICA Philippines Cyber Security Center Project
+         */
+
+        // Current Working Extracted Data State
+        let currentExtractedData = {
+            metadata: {
+                totalMessages: 0,
+                extractedAt: '',
+                modeUsed: 'Simulation'
+            },
+            actionItems: [],
+            keySummary: {
+                decisions: [],
+                risksAndIssues: [],
+                nextSteps: []
+            }
+        };
+
+        // Preset KakaoTalk Sample Conversations
+        const SAMPLE_CHATS = {
+            1: `[FM 김철수] [오후 2:10] 안녕하세요 이수진 팀장님, 오늘 DICT (필리핀 정보통신기술부) 차관 접견 회의 결과 공유드립니다.
+[PMC 이수진] [오후 2:12] 수고하셨습니다 김 FM님. DICT 측에서 센터 건물 착공 일정 건으로 언급한 내용이 있나요?
+[FM 김철수] [오후 2:15] 네, DICT 측의 Director Santos가 보안성 검토 문서 서명을 10/28일까지 완료해서 KOICA 사무소로 전달하겠다고 했습니다.
+[KOICA 이소장] [오후 2:18] 좋습니다. PMC 팀은 해당 문서 수신되는 대로 영문 검토 보고서를 작성해서 언제까지 KOICA 사무소로 제출해 주실 수 있나요?
+[PMC 이수진] [오후 2:20] 네 소장님, 저희 PMC가 영문 검토 보고서를 작성하여 10/30까지 KOICA에 제출하겠습니다.
+[FM 김철수] [오후 2:25] 추가로 DICT에서 사업부지 통신망 라인 증설 관련하여 한국 측 감리단에 회의를 요청했습니다. 이번주 금요일(10/25) 14시에 마닐라 DICT 본청에서 회의 개최 예정입니다.
+[PMC 이수진] [오후 2:28] 알겠습니다. 금요일 감리단 미팅 준비 및 회의록 작성은 현지 FM 김철수님이 담당해 주십시오.`,
+
+            2: `[PMC 박기술] [오전 10:05] NCERT 센터 구축용 HW 장비(서버 및 랙) 마닐라 항구 통관 현황 공유합니다.
+[시공사 정소장] [오전 10:12] 마닐라 세관 서류 보완 요청이 들어왔습니다. DICT 명의 면세 추천서(Tax Exemption) 제출이 시급합니다.
+[PMC 박기술] [오전 10:15] DICT 담당자에게 수입 면세 서류 작성을 요청했습니다. DICT가 10/24까지 발급해 주기로 확약했습니다.
+[FM 김철수] [오전 10:20] DICT 서류가 나오면 즉시 KOICA 사무소 복사본 제출 및 세관 전달 진행하겠습니다.
+[KOICA 이소장] [오전 10:30] 통관 지연되면 장비 보관료 발생하는 것 아시죠? PMC는 통관 완료 후 10/27일까지 장비 반입 및 수량 검수 보고서 작성해주세요.
+[PMC 박기술] [오전 10:35] 네 소장님, 10/27까지 장비 검수 보고서 제출 완료하겠습니다. 현지 협력업체와 입고 스케줄 사전 협의해두겠습니다.`,
+
+            3: `[KOICA 이소장] [오후 4:00] PMC 단장님, 지난달 제출하신 3분기 분기보고서 영문본에 대해 본부 감사팀 수정요청이 도착했습니다.
+[PMC 한단장] [오후 4:05] 네 소장님, 어떤 부분 보완이 필요합니까?
+[KOICA 이소장] [오후 4:08] 2개 항목입니다. 1) DICT 교육 이수자 명단 인원수 재확인, 2) 기자재 입고 지연에 따른 리스크 관리 계획 추가입니다.
+[PMC 한단장] [오후 4:12] 확인했습니다. PMC 본사팀에서 수정본 작성하여 10/26까지 KOICA 사무소에 재제출하겠습니다.
+[FM 김철수] [오후 4:15] DICT 교육 이수자 최종 명단은 제가 오늘 중으로 DICT 인사과에서 수령하여 PMC 단장님께 전달하겠습니다.`
+        };
+
+        // Initialize App on DOM Load
+        window.addEventListener('DOMContentLoaded', () => {
+            // Load Settings from LocalStorage
+            const savedMode = localStorage.getItem('koica_analysis_mode');
+            const savedKey = localStorage.getItem('koica_gemini_key');
+            if (savedMode) document.getElementById('analysisMode').value = savedMode;
+            if (savedKey) document.getElementById('geminiApiKey').value = savedKey;
+
+            // Load default sample data for initial demonstration
+            loadSampleData(1);
+        });
+
+        // UI Navigation & Tab Switching Logic
+        function switchTab(tabName) {
+            const tabs = ['action', 'summary', 'raw'];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`tabBtn${capitalize(t)}`);
+                const view = document.getElementById(`view${capitalize(t)}`);
+                if (t === tabName) {
+                    btn.className = "px-3 py-1.5 text-xs font-bold rounded-md bg-white text-koica-blue shadow-xs transition";
+                    view.classList.remove('hidden');
+                } else {
+                    btn.className = "px-3 py-1.5 text-xs font-semibold rounded-md text-slate-600 hover:text-slate-900 transition";
+                    view.classList.add('hidden');
+                }
+            });
+        }
+
+        function capitalize(str) {
+            return str.charAt(0).toUpperCase() + str.slice(1);
+        }
+
+        function loadSampleData(index) {
+            const text = SAMPLE_CHATS[index] || SAMPLE_CHATS[1];
+            document.getElementById('chatInput').value = text;
+            showToast(`샘플 대화 #${index}가 로드되었습니다. '요약 및 할 일 추출하기'를 눌러보세요.`, 'info');
+        }
+
+        function clearInput() {
+            document.getElementById('chatInput').value = '';
+            showToast('입력창이 초기화되었습니다.', 'slate');
+        }
+
+        function openSettingsModal() {
+            document.getElementById('settingsModal').classList.remove('hidden');
+            document.getElementById('settingsModal').classList.add('flex');
+        }
+
+        function closeSettingsModal() {
+            document.getElementById('settingsModal').classList.add('hidden');
+            document.getElementById('settingsModal').classList.remove('flex');
+        }
+
+        function saveSettings() {
+            const mode = document.getElementById('analysisMode').value;
+            const key = document.getElementById('geminiApiKey').value.trim();
+            localStorage.setItem('koica_analysis_mode', mode);
+            localStorage.setItem('koica_gemini_key', key);
+            closeSettingsModal();
+            showToast('설정이 저장되었습니다.', 'success');
+        }
+
+        function addNewTaskModal() {
+            document.getElementById('addTaskModal').classList.remove('hidden');
+            document.getElementById('addTaskModal').classList.add('flex');
+            
+            // Set default date to today + 3 days
+            const targetDate = new Date();
+            targetDate.setDate(targetDate.getDate() + 3);
+            document.getElementById('newTaskDue').value = targetDate.toISOString().split('T')[0];
+        }
+
+        function closeAddTaskModal() {
+            document.getElementById('addTaskModal').classList.add('hidden');
+            document.getElementById('addTaskModal').classList.remove('flex');
+        }
+
+        /**
+         * Main Analysis Trigger Routine
+         */
+        async function processChatText() {
+            const rawText = document.getElementById('chatInput').value.trim();
+            if (!rawText) {
+                showToast('카카오톡 대화 텍스트를 입력하거나 샘플을 로드하세요.', 'warning');
+                return;
+            }
+
+            const mode = document.getElementById('analysisMode').value;
+            const apiKey = document.getElementById('geminiApiKey').value.trim();
+
+            const btn = document.getElementById('analyzeBtn');
+            const originalBtnHtml = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>분석 중...</span>`;
+
+            try {
+                if (mode === 'GEMINI' && apiKey) {
+                    // Real AI Analysis via Gemini API
+                    currentExtractedData = await parseWithGeminiAPI(rawText, apiKey);
+                    currentExtractedData.metadata.modeUsed = 'Gemini AI';
+                } else {
+                    // Smart Rule-based Local Simulation Simulation
+                    await new Promise(r => setTimeout(r, 600)); // Simulate processing delay for UI
+                    currentExtractedData = parseWithHeuristicRules(rawText);
+                    currentExtractedData.metadata.modeUsed = '규칙 기반 시뮬레이터';
+                }
+
+                renderExtractedResults();
+                showToast('대화 분석 및 할 일 추출이 완료되었습니다!', 'success');
+            } catch (err) {
+                console.error('Analysis Error:', err);
+                showToast(`분석 중 오류 발생: ${err.message}`, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = originalBtnHtml;
+            }
+        }
+
+        /**
+         * Rule-Based Heuristic Parser (Simulation)
+         * Analyzes KOICA/PMC Philippine context patterns
+         */
+        function parseWithHeuristicRules(text) {
+            const lines = text.split('\n').filter(l => l.trim().length > 0);
+            
+            const actionItems = [];
+            const decisions = [];
+            const risks = [];
+            const nextSteps = [];
+
+            // Today date reference (2026-08-03 or relative parsing)
+            const baseYear = new Date().getFullYear();
+
+            lines.forEach((line, index) => {
+                const cleanLine = line.replace(/\[.*?\]\s*\[.*?\]\s*/g, '').trim(); // Remove Kakao name/time headers
+                if (!cleanLine) return;
+
+                // 1. Identify Owner (KOICA, PMC, DICT, 시공사)
+                let owner = "PMC"; // Default fallback
+                if (/KOICA|사무소|소장님|타파레스/i.test(line)) owner = "KOICA";
+                else if (/DICT|차관|Director|디렉터/i.test(line)) owner = "DICT";
+                else if (/시공사|업체|정소장|감리단/i.test(line)) owner = "시공사/업체";
+                else if (/PMC|단장|팀장|FM/i.test(line)) owner = "PMC";
+
+                // 2. Extract Deadline Date (Patterns: MM/DD, M월 D일, 금요일, 내일 등)
+                let dueDateStr = "";
+                let dueDateObj = null;
+
+                const dateMatch = cleanLine.match(/(\d{1,2})\/(\d{1,2})/); // 10/25
+                const monthDayMatch = cleanLine.match(/(\d{1,2})월\s*(\d{1,2})일/); // 10월 25일
+
+                if (dateMatch) {
+                    const m = dateMatch[1].padStart(2, '0');
+                    const d = dateMatch[2].padStart(2, '0');
+                    dueDateStr = `${baseYear}-${m}-${d}`;
+                } else if (monthDayMatch) {
+                    const m = monthDayMatch[1].padStart(2, '0');
+                    const d = monthDayMatch[2].padStart(2, '0');
+                    dueDateStr = `${baseYear}-${m}-${d}`;
+                } else if (/이번주\s*금요일|금요일까지/i.test(cleanLine)) {
+                    const d = new Date();
+                    d.setDate(d.getDate() + (5 - d.getDay() + 7) % 7);
+                    dueDateStr = d.toISOString().split('T')[0];
+                } else if (/내일까지|내일/i.test(cleanLine)) {
+                    const d = new Date();
+                    d.setDate(d.getDate() + 1);
+                    dueDateStr = d.toISOString().split('T')[0];
+                }
+
+                // Default date if actionable keyword present but no date
+                const isActionable = /제출|작성|확인|완료|요청|진행|전달|수령|검토|발급/i.test(cleanLine);
+
+                if (isActionable) {
+                    if (!dueDateStr) {
+                        const d = new Date();
+                        d.setDate(d.getDate() + 4); // Default 4 days out
+                        dueDateStr = d.toISOString().split('T')[0];
+                    }
+
+                    // Extract core task text
+                    let taskDetail = cleanLine;
+                    if (taskDetail.length > 80) taskDetail = taskDetail.substring(0, 80) + '...';
+
+                    actionItems.push({
+                        id: 'task_' + (index + 1),
+                        owner: owner,
+                        task: taskDetail,
+                        dueDate: dueDateStr,
+                        status: '대기', // 대기, 진행중, 완료
+                        sourceLine: line
+                    });
+                }
+
+                // 3. Extract Decisions & Risks
+                if (/확약|의결|결정|합의|승인|완료하기로/i.test(cleanLine)) {
+                    decisions.push(cleanLine);
+                } else if (/지연|리스크|보완|문제|차질|경고|보관료/i.test(cleanLine)) {
+                    risks.push(cleanLine);
+                } else if (/회의|미팅|방문|예정/i.test(cleanLine)) {
+                    nextSteps.push(cleanLine);
+                }
+            });
+
+            // De-duplicate decisions and fallback content
+            if (decisions.length === 0 && actionItems.length > 0) {
+                decisions.push(`주요 관계기관(${actionItems.map(a=>a.owner).filter((v,i,a)=>a.indexOf(v)===i).join(', ')}) 간 협의 업무 착수 결정.`);
+            }
+            if (nextSteps.length === 0) {
+                nextSteps.push("차주 정례 회의를 통한 Action Items 이행 점검 예정.");
+            }
+
+            return {
+                metadata: {
+                    totalMessages: lines.length,
+                    extractedAt: new Date().toLocaleString('ko-KR'),
+                    modeUsed: '시뮬레이션'
+                },
+                actionItems: actionItems,
+                keySummary: {
+                    decisions: decisions,
+                    risksAndIssues: risks,
+                    nextSteps: nextSteps
+                }
+            };
+        }
+
+        /**
+         * Gemini API Integration Function
+         * FM users can provide an API key to enable zero-shot structured JSON parsing
+         */
+        async function parseWithGeminiAPI(rawText, apiKey) {
+            const prompt = `You are an expert project manager for KOICA (Korea International Cooperation Agency) overseas projects.
+Analyze the following KakaoTalk chat log from the KOICA Philippines Cyber Security Center PMC Project.
+Extract:
+1. Action items (owner: KOICA, PMC, DICT, or 시공사/업체; clear task description in Korean; due date in YYYY-MM-DD format if mentioned, or estimated date).
+2. Key summary (key decisions, risks/issues, next steps/meetings).
+
+Return ONLY valid JSON matching this schema:
+{
+  "actionItems": [
+    { "owner": "PMC", "task": "영문 검토 보고서 작성 및 KOICA 제출", "dueDate": "2026-10-30", "status": "대기" }
+  ],
+  "keySummary": {
+    "decisions": ["DICT Director Santos가 보안성 검토 문서 10/28까지 서명 완료 약속"],
+    "risksAndIssues": ["세관 면세 추천서 지연 시 장비 보관료 발생 우려"],
+    "nextSteps": ["10/25 14시 DICT 본청에서 감리단 회의 개최"]
+  }
+}
+
+Chat Log:
+${rawText}`;
+
+            const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ parts: [{ text: prompt }] }],
+                    generationConfig: { responseMimeType: "application/json" }
+                })
+            });
+
+            if (!response.ok) {
+                throw new Error(`Gemini API Error (${response.status})`);
+            }
+
+            const data = await response.json();
+            const jsonText = data.candidates[0].content.parts[0].text;
+            const parsed = JSON.parse(jsonText);
+
+            return {
+                metadata: {
+                    totalMessages: rawText.split('\n').length,
+                    extractedAt: new Date().toLocaleString('ko-KR'),
+                    modeUsed: 'Gemini 1.5 Flash'
+                },
+                actionItems: parsed.actionItems.map((item, idx) => ({
+                    id: 'gemini_task_' + (idx + 1),
+                    owner: item.owner || 'PMC',
+                    task: item.task,
+                    dueDate: item.dueDate || new Date().toISOString().split('T')[0],
+                    status: item.status || '대기'
+                })),
+                keySummary: parsed.keySummary || { decisions: [], risksAndIssues: [], nextSteps: [] }
+            };
+        }
+
+        /**
+         * Render Extracted Data to UI
+         */
+        function renderExtractedResults() {
+            const data = currentExtractedData;
+
+            // 1. Update Metrics Banner
+            document.getElementById('statParsedMsgs').textContent = `${data.metadata.totalMessages} 개`;
+            document.getElementById('statActionCount').textContent = `${data.actionItems.length} 건`;
+
+            // Calculate Urgent/Overdue Items
+            const today = new Date().toISOString().split('T')[0];
+            const urgentCount = data.actionItems.filter(item => {
+                if (item.status === '완료') return false;
+                const diffDays = getDaysDifference(today, item.dueDate);
+                return diffDays <= 3; // Due within 3 days or past due
+            }).length;
+
+            document.getElementById('statUrgentCount').textContent = `${urgentCount} 건`;
+            document.getElementById('actionBadgeCount').textContent = data.actionItems.length;
+
+            // Unique stakeholders
+            const owners = [...new Set(data.actionItems.map(i => i.owner))];
+            document.getElementById('statStakeholders').textContent = owners.length > 0 ? owners.join(', ') : 'KOICA, PMC, DICT';
+
+            // 2. Render Action Items Table
+            renderActionTable(data.actionItems);
+
+            // 3. Render Key Summary Cards
+            renderSummarySection(data.keySummary);
+
+            // 4. Render Raw JSON
+            document.getElementById('jsonOutput').textContent = JSON.stringify(data, null, 2);
+        }
+
+        function filterActionItems() {
+            const filterValue = document.getElementById('ownerFilter').value;
+            if (filterValue === 'ALL') {
+                renderActionTable(currentExtractedData.actionItems);
+            } else {
+                const filtered = currentExtractedData.actionItems.filter(i => i.owner === filterValue);
+                renderActionTable(filtered);
+            }
+        }
+
+        function renderActionTable(items) {
+            const tbody = document.getElementById('actionTableBody');
+            tbody.innerHTML = '';
+
+            if (!items || items.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="5" class="py-8 text-center text-slate-400">
+                            해당 조건에 일치하는 Action Item이 없습니다.
+                        </td>
+                    </tr>`;
+                return;
+            }
+
+            const today = new Date().toISOString().split('T')[0];
+
+            items.forEach(item => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50/80 transition border-b border-slate-100";
+
+                // Owner Badge Styling
+                let ownerBadgeClass = "bg-slate-100 text-slate-700 border-slate-300";
+                if (item.owner === 'KOICA') ownerBadgeClass = "bg-blue-100 text-blue-800 border-blue-200";
+                else if (item.owner === 'PMC') ownerBadgeClass = "bg-indigo-100 text-indigo-800 border-indigo-200";
+                else if (item.owner === 'DICT') ownerBadgeClass = "bg-amber-100 text-amber-800 border-amber-200";
+                else if (item.owner === '시공사/업체') ownerBadgeClass = "bg-emerald-100 text-emerald-800 border-emerald-200";
+
+                // Urgency & Highlight logic
+                const daysDiff = getDaysDifference(today, item.dueDate);
+                let dueBadge = "";
+                let isUrgentHighlight = false;
+
+                if (item.status === '완료') {
+                    dueBadge = `<span class="text-slate-400 font-mono">${item.dueDate}</span>`;
+                } else if (daysDiff < 0) {
+                    isUrgentHighlight = true;
+                    dueBadge = `<span class="bg-red-100 text-red-700 border border-red-300 font-bold px-2 py-0.5 rounded text-[11px] flex items-center gap-1 w-fit">
+                        <i class="fa-solid fa-circle-exclamation"></i> D+${Math.abs(daysDiff)} (${item.dueDate})
+                    </span>`;
+                } else if (daysDiff <= 3) {
+                    isUrgentHighlight = true;
+                    dueBadge = `<span class="bg-red-50 text-red-600 border border-red-200 font-bold px-2 py-0.5 rounded text-[11px] flex items-center gap-1 w-fit">
+                        <i class="fa-solid fa-clock"></i> D-${daysDiff} (${item.dueDate})
+                    </span>`;
+                } else {
+                    dueBadge = `<span class="text-slate-600 font-mono text-[11px]">${item.dueDate} (D-${daysDiff})</span>`;
+                }
+
+                if (isUrgentHighlight && item.status !== '완료') {
+                    tr.classList.add('bg-red-50/30');
+                }
+
+                tr.innerHTML = `
+                    <td class="p-3 align-middle">
+                        <span class="inline-block px-2 py-0.5 text-[11px] font-bold rounded border ${ownerBadgeClass}">
+                            ${item.owner}
+                        </span>
+                    </td>
+                    <td class="p-3 align-middle font-medium text-slate-800 leading-snug">
+                        ${item.task}
+                    </td>
+                    <td class="p-3 align-middle whitespace-nowrap">
+                        ${dueBadge}
+                    </td>
+                    <td class="p-3 align-middle">
+                        <select onchange="updateTaskStatus('${item.id}', this.value)" class="text-[11px] font-semibold border rounded px-2 py-1 bg-white focus:ring-1 focus:ring-koica-blue ${item.status === '완료' ? 'text-slate-400 bg-slate-50' : 'text-slate-700'}">
+                            <option value="대기" ${item.status === '대기' ? 'selected' : ''}>⏳ 대기</option>
+                            <option value="진행중" ${item.status === '진행중' ? 'selected' : ''}>🔄 진행중</option>
+                            <option value="완료" ${item.status === '완료' ? 'selected' : ''}>✅ 완료</option>
+                        </select>
+                    </td>
+                    <td class="p-3 align-middle text-center">
+                        <button onclick="deleteTask('${item.id}')" class="text-slate-400 hover:text-red-600 p-1 rounded transition" title="삭제">
+                            <i class="fa-regular fa-trash-can"></i>
+                        </button>
+                    </td>
+                `;
+
+                tbody.appendChild(tr);
+            });
+        }
+
+        function renderSummarySection(summary) {
+            const container = document.getElementById('summaryContent');
+            container.innerHTML = '';
+
+            const renderCard = (title, items, iconClass, colorClass) => {
+                if (!items || items.length === 0) return '';
+                const listItems = items.map(i => `<li class="flex items-start gap-2 text-xs text-slate-700 leading-relaxed"><span class="text-slate-400 mt-1">•</span><span>${i}</span></li>`).join('');
+                return `
+                    <div class="bg-white border ${colorClass.border} rounded-xl p-4 shadow-2xs space-y-2">
+                        <h3 class="font-bold text-xs ${colorClass.text} flex items-center gap-2 border-b ${colorClass.border} pb-2">
+                            <i class="${iconClass}"></i>
+                            <span>${title}</span>
+                            <span class="ml-auto text-[10px] bg-white px-2 py-0.5 rounded-full border ${colorClass.border}">${items.length}</span>
+                        </h3>
+                        <ul class="space-y-1.5 pt-1">
+                            ${listItems}
+                        </ul>
+                    </div>
+                `;
+            };
+
+            let html = '';
+            html += renderCard('주요 결정 및 협의 사항 (Key Decisions)', summary.decisions, 'fa-solid fa-circle-check text-emerald-600', { border: 'border-emerald-200', text: 'text-emerald-800 bg-emerald-50/50' });
+            html += renderCard('현안 이슈 및 리스크 (Risks & Bottlenecks)', summary.risksAndIssues, 'fa-solid fa-triangle-exclamation text-amber-600', { border: 'border-amber-200', text: 'text-amber-800 bg-amber-50/50' });
+            html += renderCard('다음 일정 및 회의 계획 (Next Steps)', summary.nextSteps, 'fa-solid fa-calendar-day text-blue-600', { border: 'border-blue-200', text: 'text-blue-800 bg-blue-50/50' });
+
+            if (!html) {
+                container.innerHTML = `<div class="p-8 text-center text-slate-400 text-xs">요약된 항목이 없습니다.</div>`;
+            } else {
+                container.innerHTML = html;
+            }
+        }
+
+        function updateTaskStatus(taskId, newStatus) {
+            const item = currentExtractedData.actionItems.find(i => i.id === taskId);
+            if (item) {
+                item.status = newStatus;
+                renderExtractedResults();
+                showToast(`상태가 '${newStatus}'(으)로 변경되었습니다.`, 'info');
+            }
+        }
+
+        function deleteTask(taskId) {
+            currentExtractedData.actionItems = currentExtractedData.actionItems.filter(i => i.id !== taskId);
+            renderExtractedResults();
+            showToast('항목이 삭제되었습니다.', 'slate');
+        }
+
+        function saveNewManualTask() {
+            const owner = document.getElementById('newTaskOwner').value;
+            const detail = document.getElementById('newTaskDetail').value.trim();
+            const due = document.getElementById('newTaskDue').value;
+
+            if (!detail) {
+                showToast('업무 내용을 입력해주세요.', 'warning');
+                return;
+            }
+
+            const newTask = {
+                id: 'manual_task_' + Date.now(),
+                owner: owner,
+                task: detail,
+                dueDate: due || new Date().toISOString().split('T')[0],
+                status: '대기'
+            };
+
+            currentExtractedData.actionItems.unshift(newTask);
+            renderExtractedResults();
+            closeAddTaskModal();
+            document.getElementById('newTaskDetail').value = '';
+            showToast('새 Action Item이 수동 추가되었습니다.', 'success');
+        }
+
+        /**
+         * Report Exporting & Copying Helpers
+         */
+        function copyFormattedReport() {
+            if (!currentExtractedData.actionItems || currentExtractedData.actionItems.length === 0) {
+                showToast('복사할 분석 데이터가 없습니다.', 'warning');
+                return;
+            }
+
+            let report = `[KOICA 필리핀 사이버안전센터 구축사업 - 현지 FM 업무 요약]\n`;
+            report += `분석일시: ${currentExtractedData.metadata.extractedAt}\n`;
+            report += `--------------------------------------------------\n\n`;
+
+            report += `■ 1. Action Items (할 일 목록)\n`;
+            currentExtractedData.actionItems.forEach((item, idx) => {
+                report += `${idx + 1}. [${item.owner}] ${item.task} (~${item.dueDate}) [상태: ${item.status}]\n`;
+            });
+
+            report += `\n■ 2. 주요 결정 및 협의 사항\n`;
+            if (currentExtractedData.keySummary.decisions.length > 0) {
+                currentExtractedData.keySummary.decisions.forEach(d => report += `- ${d}\n`);
+            } else {
+                report += `- 특이사항 없음\n`;
+            }
+
+            report += `\n■ 3. 리스크 및 주요 현안\n`;
+            if (currentExtractedData.keySummary.risksAndIssues.length > 0) {
+                currentExtractedData.keySummary.risksAndIssues.forEach(r => report += `- ${r}\n`);
+            } else {
+                report += `- 해당사항 없음\n`;
+            }
+
+            // Copy to Clipboard
+            const textarea = document.createElement('textarea');
+            textarea.value = report;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+
+            showToast('KOICA 보고서 양식 텍스트가 클립보드에 복사되었습니다!', 'success');
+        }
+
+        function exportToCSV() {
+            if (!currentExtractedData.actionItems || currentExtractedData.actionItems.length === 0) {
+                showToast('내보낼 데이터가 없습니다.', 'warning');
+                return;
+            }
+
+            let csvContent = "\uFEFF"; // UTF-8 BOM
+            csvContent += "Owner,Task,DueDate,Status\n";
+
+            currentExtractedData.actionItems.forEach(item => {
+                const cleanTask = `"${item.task.replace(/"/g, '""')}"`;
+                csvContent += `${item.owner},${cleanTask},${item.dueDate},${item.status}\n`;
+            });
+
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.setAttribute('href', url);
+            link.setAttribute('download', `KOICA_PMC_ActionItems_${new Date().toISOString().split('T')[0]}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+
+            showToast('CSV 엑셀 파일 다운로드가 시작되었습니다.', 'success');
+        }
+
+        function copyRawJson() {
+            const jsonText = JSON.stringify(currentExtractedData, null, 2);
+            const textarea = document.createElement('textarea');
+            textarea.value = jsonText;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            showToast('JSON 데이터가 복사되었습니다.', 'info');
+        }
+
+        // Utility: Date difference in days
+        function getDaysDifference(dateStr1, dateStr2) {
+            const d1 = new Date(dateStr1);
+            const d2 = new Date(dateStr2);
+            const diffTime = d2 - d1;
+            return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        }
+
+        // Custom Toast Notification System
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+
+            let bgClass = "bg-slate-800 text-white";
+            let icon = "fa-circle-info";
+
+            if (type === 'success') {
+                bgClass = "bg-emerald-700 text-white";
+                icon = "fa-circle-check";
+            } else if (type === 'warning') {
+                bgClass = "bg-amber-600 text-white";
+                icon = "fa-triangle-exclamation";
+            } else if (type === 'error') {
+                bgClass = "bg-red-700 text-white";
+                icon = "fa-circle-xmark";
+            } else if (type === 'slate') {
+                bgClass = "bg-slate-700 text-white";
+            }
+
+            toast.className = `${bgClass} pointer-events-auto px-4 py-2.5 rounded-lg shadow-lg text-xs font-medium flex items-center space-x-2 transition-all duration-300 transform translate-y-2 opacity-0`;
+            toast.innerHTML = `<i class="fa-solid ${icon}"></i> <span>${message}</span>`;
+
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            }, 10);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => {
+                    if (toast.parentNode) toast.parentNode.removeChild(toast);
+                }, 300);
+            }, 3500);
+        }
+    </script>
+</body>
+</html>
